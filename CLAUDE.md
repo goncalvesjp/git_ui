@@ -25,6 +25,8 @@ make macos   # dist/macos/GitUI.app ; make linux : cross-build via `container`
 - `core/graph_layout.py` : calcul des voies du graphe, pur Python, sans Qt (testable).
 - `core/graph_view.py` : `CommitGraphView`, `QAbstractScrollArea` peint à la main (seules les lignes visibles).
 - `core/git_explorer.py` : `GitExplorer(QMainWindow, Ui_MainWindow)`, arbre de branches, détail du commit.
+- `assets/icon.png` / `icon.icns` : icône, générée par `.venv/bin/python tools/make_icon.py` (dessin Qt, à relancer
+  après toute modification du script). `core/resources.py` résout son chemin, aussi dans l'exécutable PyInstaller.
 - `tests/` : `conftest.py` fournit un dépôt temporaire (`repo_dir`) avec branches, merge et tag.
 
 Limite : 5000 commits les plus récents (`COMMIT_LIMIT`). Le dernier dépôt ouvert est mémorisé via `QSettings`.

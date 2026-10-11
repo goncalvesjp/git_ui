@@ -55,3 +55,11 @@ def test_commit_column_resizes_independently(repo_dir):
     date_w, hash_w = header.sectionSize(2), header.sectionSize(3)
     header.resizeSection(3, hash_w + 30)
     assert header.sectionSize(3) == hash_w + 30 and header.sectionSize(2) == date_w
+
+
+def test_icon_asset_exists_and_loads():
+    from PyQt6.QtGui import QIcon
+
+    from core.resources import resource_path
+
+    assert not QIcon(resource_path("assets/icon.png")).isNull()
