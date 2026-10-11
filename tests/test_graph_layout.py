@@ -36,3 +36,8 @@ def test_independent_tips_get_distinct_lanes_and_colors():
 
 def test_empty():
     assert compute_graph([]) == ([], 1)
+
+
+def test_tip_color_is_used_for_new_lane_and_propagated():
+    rows, _ = compute_graph([c("b", "a"), c("a")], tip_color=lambda commit: 5 if commit.hash == "b" else None)
+    assert rows[0].color == 5 and rows[1].color == 5

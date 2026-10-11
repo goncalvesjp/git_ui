@@ -5,15 +5,15 @@ import html
 from typing import List, Optional
 
 from PyQt6.QtCore import QSettings, Qt, QTimer, QUrl
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QTreeWidgetItem
+from PyQt6.QtGui import QFont, QIcon, QPixmap
+from PyQt6.QtWidgets import QFileDialog, QMainWindow, QCheckBox, QMessageBox, QTreeWidgetItem
 
 from core.git_repo import Commit, GitError, GitRepository, RefInfo
-from core.graph_view import BADGE_COLORS, CommitGraphView
+from core.branch_colors import assign_colors, branch_key
+from core.graph_view import BADGE_COLORS, CommitGraphView, lane_color
 from gui.ui_main_window import Ui_MainWindow
 
 COMMIT_LIMIT = 5000
-REF_ROLE = Qt.ItemDataRole.UserRole
 STATUS_LABELS = {"A": "ajouté", "M": "modifié", "D": "supprimé", "R": "renommé", "C": "copié", "T": "type"}
 
 
@@ -23,6 +23,9 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self.setupUi(self)
         self.repo: Optional[GitRepository] = None
         self._loading_tree = False
+        self._group_boxes: List[tuple] = []
+        self._branch_boxes: List[QCheckBox] = []
+        self._branch_colors: dict = {}
         self._settings = QSettings("GitUI", "GitUI")
 
         self.graph = CommitGraphView()
@@ -72,7 +75,7 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
     def refresh(self) -> None:
         if self.repo is None:
             return
-        previously = self._checked_refs() if self.branch_tree.topLevelItemCount() else None
+        previously = self._checked_refs() if self._branch_boxes else None
         try:
             refs = self.repo.list_refs()
         except GitError as exc:
@@ -82,64 +85,86 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self.reload_commits()
 
     # -- arbre des branches --------------------------------------------------
+    # De vraies QCheckBox (setItemWidget) plutot que les indicateurs de case de
+    # QTreeWidget : ces derniers ne s'affichent pas avec le style natif de macOS.
     def _fill_tree(self, refs: List[RefInfo], previously: Optional[List[str]]) -> None:
         self._loading_tree = True
+        self._branch_colors = assign_colors(refs)
+        self._group_boxes: List[tuple] = []  # (case du groupe, [cases des branches])
+        self._branch_boxes: List[QCheckBox] = []
         self.branch_tree.clear()
         groups = [("local", "Branches locales"), ("remote", "Branches distantes"), ("head", "")]
         for kind, title in groups:
             members = [r for r in refs if r.kind == kind]
             if not members:
                 continue
-            parent = self.branch_tree.invisibleRootItem()
+            parent = None
+            group_box = None
             if kind != "head":
-                parent = QTreeWidgetItem([title])
-                parent.setFlags(parent.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate)
+                parent = QTreeWidgetItem()
                 self.branch_tree.addTopLevelItem(parent)
+                group_box = QCheckBox(title)
+                self.branch_tree.setItemWidget(parent, 0, group_box)
+            boxes: List[QCheckBox] = []
             for ref in members:
-                item = QTreeWidgetItem([ref.short_name])
-                item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable) & ~Qt.ItemFlag.ItemIsAutoTristate)
-                checked = previously is None or ref.full_name in previously
-                item.setCheckState(0, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-                item.setData(0, REF_ROLE, ref.full_name)
-                item.setToolTip(0, ref.full_name)
-                if ref.is_current:
-                    font = QFont(item.font(0))
-                    font.setBold(True)
-                    item.setFont(0, font)
-                if parent is self.branch_tree.invisibleRootItem():
-                    self.branch_tree.addTopLevelItem(item)
-                else:
+                item = QTreeWidgetItem()
+                if parent is not None:
                     parent.addChild(item)
-            parent.setExpanded(True)
+                else:
+                    self.branch_tree.addTopLevelItem(item)
+                box = QCheckBox(ref.short_name)
+                box.setChecked(previously is None or ref.full_name in previously)
+                box.setToolTip(ref.full_name)
+                box.setProperty("ref", ref.full_name)
+                index = self._branch_colors.get(branch_key(ref.short_name, ref.kind))
+                if index is not None:
+                    box.setIcon(self._swatch(index))
+                if ref.is_current:
+                    font = QFont(box.font())
+                    font.setBold(True)
+                    box.setFont(font)
+                box.toggled.connect(self._on_item_changed)
+                self.branch_tree.setItemWidget(item, 0, box)
+                boxes.append(box)
+            self._branch_boxes.extend(boxes)
+            if parent is not None and group_box is not None:
+                group_box.clicked.connect(lambda checked, bs=boxes: self._set_boxes(bs, checked))
+                self._group_boxes.append((group_box, boxes))
+                parent.setExpanded(True)
         self._loading_tree = False
         self._sync_all_check()
 
-    def _leaf_items(self) -> List[QTreeWidgetItem]:
-        items: List[QTreeWidgetItem] = []
-        for i in range(self.branch_tree.topLevelItemCount()):
-            top = self.branch_tree.topLevelItem(i)
-            if top.data(0, REF_ROLE):
-                items.append(top)
-            items.extend(top.child(j) for j in range(top.childCount()))
-        return items
+    @staticmethod
+    def _swatch(index: int) -> QIcon:
+        pix = QPixmap(12, 12)
+        pix.fill(lane_color(index))
+        return QIcon(pix)
+
+    def _set_boxes(self, boxes: List[QCheckBox], checked: bool) -> None:
+        self._loading_tree = True
+        for box in boxes:
+            box.setChecked(checked)
+        self._loading_tree = False
+        self._sync_all_check()
+        self._reload_timer.start()
+
+    @staticmethod
+    def _state_of(boxes: List[QCheckBox]) -> Qt.CheckState:
+        checked = sum(b.isChecked() for b in boxes)
+        return (Qt.CheckState.Unchecked if checked == 0 else
+                Qt.CheckState.Checked if checked == len(boxes) else Qt.CheckState.PartiallyChecked)
 
     def _checked_refs(self) -> List[str]:
-        return [it.data(0, REF_ROLE) for it in self._leaf_items()
-                if it.checkState(0) == Qt.CheckState.Checked]
+        return [b.property("ref") for b in self._branch_boxes if b.isChecked()]
 
     def _sync_all_check(self) -> None:
-        total, checked = len(self._leaf_items()), len(self._checked_refs())
-        state = (Qt.CheckState.Unchecked if checked == 0 else
-                 Qt.CheckState.Checked if checked == total else Qt.CheckState.PartiallyChecked)
-        self.all_branches_check.setCheckState(state)
+        for group_box, boxes in self._group_boxes:
+            group_box.setCheckState(self._state_of(boxes))
+        self.all_branches_check.setCheckState(self._state_of(self._branch_boxes))
 
     def _on_all_clicked(self, checked: bool) -> None:
-        self._loading_tree = True
-        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-        for i in range(self.branch_tree.topLevelItemCount()):
-            self.branch_tree.topLevelItem(i).setCheckState(0, state)
-        self._loading_tree = False
-        self._sync_all_check()
+        self._set_boxes(self._branch_boxes, checked)
+        self._reload_timer.stop()
         self.reload_commits()
 
     def _on_item_changed(self, *_args) -> None:
@@ -160,7 +185,7 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             QMessageBox.warning(self, "GitUI", str(exc))
             return
         self.graph.empty_message = ("Aucune branche sélectionnée" if not refs else "Aucun commit")
-        self.graph.set_commits(commits)
+        self.graph.set_commits(commits, self._branch_colors)
         if keep is not None:
             self.graph.select_hash(keep.hash)
         note = f" (limité aux {COMMIT_LIMIT} plus récents)" if len(commits) >= COMMIT_LIMIT else ""

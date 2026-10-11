@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from core.git_repo import Commit
 
@@ -34,11 +34,13 @@ def _free(lanes: list) -> int:
     return len(lanes) - 1
 
 
-def compute_graph(commits: Sequence[Commit]) -> Tuple[List[GraphRow], int]:
+def compute_graph(commits: Sequence[Commit],
+                  tip_color: Optional[Callable[[Commit], Optional[int]]] = None) -> Tuple[List[GraphRow], int]:
     """Retourne une ligne de graphe par commit et le nombre maximal de voies.
 
     Les commits doivent etre en ordre topologique (descendants d'abord), ce que
     garantit `git log --topo-order`. Une voie « attend » le hash de son prochain commit.
+    `tip_color` donne la couleur d'une voie qui demarre sur un commit portant une branche.
     """
     lanes: list = []  # None | (hash attendu, couleur)
     next_color = 0
@@ -52,8 +54,10 @@ def compute_graph(commits: Sequence[Commit]) -> Tuple[List[GraphRow], int]:
             color = lanes[lane][1]
         else:
             lane = _free(lanes)
-            color = next_color
-            next_color += 1
+            color = tip_color(commit) if tip_color else None
+            if color is None:
+                color = next_color
+                next_color += 1
 
         row = GraphRow(lane, color, is_merge=len(commit.parents) > 1)
         row.top = [(i, lanes[i][1]) for i in matches]

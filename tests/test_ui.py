@@ -9,14 +9,13 @@ def test_branch_selection_filters_graph(repo_dir):
     assert len(win.graph._commits) == 5
 
     # decocher « other » -> selection partielle, o1 disparait
-    other = next(i for i in win._leaf_items() if i.text(0) == "other")
-    other.setCheckState(0, Qt.CheckState.Unchecked)
+    other = next(b for b in win._branch_boxes if b.text() == "other")
+    other.setChecked(False)
     assert win.all_branches_check.checkState() == Qt.CheckState.PartiallyChecked
     win.reload_commits()
     assert "o1" not in {c.subject for c in win.graph._commits}
 
     # tout decocher puis « toutes »
-    win.all_branches_check.setChecked(False)
     win._on_all_clicked(False)
     assert win.graph._commits == []
     win._on_all_clicked(True)

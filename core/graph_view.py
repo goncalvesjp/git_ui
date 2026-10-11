@@ -1,13 +1,14 @@
 """Vue graphique des commits : graphe des branches + sujet + auteur + date + hash court."""
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QAbstractScrollArea
 
 from core.git_repo import Commit, Decoration
+from core.branch_colors import decoration_color
 from core.graph_layout import GraphRow, compute_graph
 
 ROW_H = 26
@@ -34,19 +35,28 @@ class CommitGraphView(QAbstractScrollArea):
         self._commits: List[Commit] = []
         self._rows: List[GraphRow] = []
         self._max_lanes = 1
+        self._branch_colors: Dict[str, int] = {}
         self._selected = -1
         self.empty_message = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.verticalScrollBar().setSingleStep(ROW_H)
 
     # -- donnees -------------------------------------------------------------
-    def set_commits(self, commits: Sequence[Commit]) -> None:
+    def set_commits(self, commits: Sequence[Commit], branch_colors: Optional[Dict[str, int]] = None) -> None:
         self._commits = list(commits)
-        self._rows, self._max_lanes = compute_graph(self._commits)
+        self._branch_colors = branch_colors or {}
+        self._rows, self._max_lanes = compute_graph(self._commits, self._tip_color)
         self._selected = -1
         self._update_scrollbar()
         self.viewport().update()
         self.commitSelected.emit(None)
+
+    def _tip_color(self, commit: Commit) -> Optional[int]:
+        for deco in commit.decorations:
+            color = decoration_color(deco, self._branch_colors)
+            if color is not None:
+                return color
+        return None
 
     def selected_commit(self) -> Optional[Commit]:
         return self._commits[self._selected] if 0 <= self._selected < len(self._commits) else None
@@ -176,7 +186,8 @@ class CommitGraphView(QAbstractScrollArea):
             return x
         rect = QRectF(x, y + 4, w, ROW_H - 8)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(BADGE_COLORS.get(deco.kind, "#666666")))
+        branch = decoration_color(deco, self._branch_colors)
+        p.setBrush(lane_color(branch) if branch is not None else QColor(BADGE_COLORS.get(deco.kind, "#666666")))
         p.drawRoundedRect(rect, 4, 4)
         p.setFont(font)
         p.setPen(QColor("white"))
