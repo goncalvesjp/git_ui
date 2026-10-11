@@ -33,3 +33,25 @@ def test_paint_does_not_crash(repo_dir):
     win = GitExplorer(str(repo_dir))
     win.resize(1000, 600)
     assert not win.grab().isNull()
+
+
+def test_columns_are_resizable(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win.resize(1200, 600)
+    win.show()
+    header = win.graph._header
+    before = header.sectionSize(1)
+    header.resizeSection(1, before + 60)
+    assert header.sectionSize(1) == before + 60
+    assert header.sectionPosition(2) == header.sectionPosition(1) + before + 60
+    assert not win.grab().isNull()
+
+
+def test_commit_column_resizes_independently(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win.resize(1200, 600)
+    win.show()
+    header = win.graph._header
+    date_w, hash_w = header.sectionSize(2), header.sectionSize(3)
+    header.resizeSection(3, hash_w + 30)
+    assert header.sectionSize(3) == hash_w + 30 and header.sectionSize(2) == date_w

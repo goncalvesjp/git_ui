@@ -4,8 +4,9 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QAbstractScrollArea
+from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPen,
+                         QStandardItemModel)
+from PyQt6.QtWidgets import QAbstractScrollArea, QHeaderView
 
 from core.git_repo import Commit, Decoration
 from core.branch_colors import decoration_color
@@ -15,7 +16,10 @@ ROW_H = 26
 LANE_W = 16
 NODE_R = 5
 MAX_VISIBLE_LANES = 14
-AUTHOR_W, DATE_W, HASH_W = 140, 120, 64
+COLUMNS = ["Description", "Auteur", "Date", "Commit", ""]  # derniere : cellule vide qui absorbe le reste
+INITIAL_WIDTHS = {1: 150, 2: 130, 3: 80}  # Description suit la largeur de la fenetre
+MIN_DESC_W = 200
+CELL_PAD = 6
 
 LANE_COLORS = ["#4e9af1", "#e5734a", "#57b560", "#c26be0", "#e0b43a", "#2fb8b8", "#e0507a", "#8a8f98"]
 BADGE_COLORS = {"local": "#3f8f4a", "remote": "#3a6fb0", "tag": "#b08a1f", "head": "#8a3fb0"}
@@ -40,6 +44,22 @@ class CommitGraphView(QAbstractScrollArea):
         self.empty_message = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.verticalScrollBar().setSingleStep(ROW_H)
+
+        # En-tete redimensionnable : QHeaderView autonome, place au-dessus du viewport.
+        # Une colonne vide finale s'etire : les quatre autres se redimensionnent chacune
+        # par leur propre separateur, sans pousser Commit hors de l'ecran.
+        self._header = QHeaderView(Qt.Orientation.Horizontal, self)
+        self._header_model = QStandardItemModel(0, len(COLUMNS), self)
+        self._header_model.setHorizontalHeaderLabels(COLUMNS)
+        self._header.setModel(self._header_model)
+        self._header.setStretchLastSection(True)
+        self._header.setMinimumSectionSize(40)
+        self._header.setSectionsMovable(False)
+        for col, width in INITIAL_WIDTHS.items():
+            self._header.resizeSection(col, width)
+        self._adjusting = False
+        self._header.sectionResized.connect(self._on_section_resized)
+        self.setViewportMargins(0, self._header.sizeHint().height(), 0, 0)
 
     # -- donnees -------------------------------------------------------------
     def set_commits(self, commits: Sequence[Commit], branch_colors: Optional[Dict[str, int]] = None) -> None:
@@ -91,8 +111,23 @@ class CommitGraphView(QAbstractScrollArea):
         bar.setPageStep(view_h)
 
     # -- evenements ----------------------------------------------------------
+    def _on_section_resized(self, index: int, old: int, new: int) -> None:
+        # Elargir Auteur / Date / Commit retrecit Description (jusqu'a son minimum),
+        # ce qui garde toutes les colonnes visibles.
+        if index in (1, 2, 3) and not self._adjusting:
+            self._adjusting = True
+            self._header.resizeSection(0, max(MIN_DESC_W, self._header.sectionSize(0) - (new - old)))
+            self._adjusting = False
+        self.viewport().update()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        width = self.viewport().width()
+        self._header.setGeometry(self.frameWidth(), self.frameWidth(), width, self._header.sizeHint().height())
+        fixed = sum(self._header.sectionSize(i) for i in (1, 2, 3))
+        self._adjusting = True
+        self._header.resizeSection(0, max(MIN_DESC_W, width - fixed))
+        self._adjusting = False
         self._update_scrollbar()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -147,11 +182,9 @@ class CommitGraphView(QAbstractScrollArea):
         muted = text_color if selected else pal.placeholderText().color()
         fm = p.fontMetrics()
 
-        right = width - 8
-        x_hash = right - HASH_W
-        x_date = x_hash - DATE_W
-        x_author = x_date - AUTHOR_W
-        mid = QRectF(0, y, 0, ROW_H)
+        h = self._header
+        x_author, x_date, x_hash = (h.sectionPosition(i) + CELL_PAD for i in (1, 2, 3))
+        w_author, w_date, w_hash = (h.sectionSize(i) - 2 * CELL_PAD for i in (1, 2, 3))
 
         x = graph_w + 4
         p.save()
@@ -159,21 +192,20 @@ class CommitGraphView(QAbstractScrollArea):
             x = self._paint_badge(p, deco, x, y, max_x=x_author - 40)
         p.restore()
 
-        subject_w = max(30, x_author - x - 8)
+        subject_w = max(30, x_author - CELL_PAD - x)
         p.setPen(text_color)
         p.drawText(QRectF(x, y, subject_w, ROW_H), Qt.AlignmentFlag.AlignVCenter,
                    fm.elidedText(commit.subject, Qt.TextElideMode.ElideRight, int(subject_w)))
-        if x_author > graph_w + 100:
-            p.setPen(muted)
-            p.drawText(QRectF(x_author, y, AUTHOR_W - 8, ROW_H), Qt.AlignmentFlag.AlignVCenter,
-                       fm.elidedText(commit.author, Qt.TextElideMode.ElideRight, AUTHOR_W - 8))
-            p.drawText(QRectF(x_date, y, DATE_W - 8, ROW_H), Qt.AlignmentFlag.AlignVCenter,
-                       commit.date.strftime("%Y-%m-%d %H:%M"))
-            mono = QFont("Menlo")
-            mono.setStyleHint(QFont.StyleHint.Monospace)
-            p.setFont(mono)
-            p.drawText(QRectF(x_hash, y, HASH_W, ROW_H), Qt.AlignmentFlag.AlignVCenter, commit.short_hash)
-            p.setFont(self.font())
+        p.setPen(muted)
+        p.drawText(QRectF(x_author, y, w_author, ROW_H), Qt.AlignmentFlag.AlignVCenter,
+                   fm.elidedText(commit.author, Qt.TextElideMode.ElideRight, max(0, w_author)))
+        p.drawText(QRectF(x_date, y, w_date, ROW_H), Qt.AlignmentFlag.AlignVCenter,
+                   fm.elidedText(commit.date.strftime("%Y-%m-%d %H:%M"), Qt.TextElideMode.ElideRight, max(0, w_date)))
+        mono = QFont("Menlo")
+        mono.setStyleHint(QFont.StyleHint.Monospace)
+        p.setFont(mono)
+        p.drawText(QRectF(x_hash, y, w_hash, ROW_H), Qt.AlignmentFlag.AlignVCenter, commit.short_hash)
+        p.setFont(self.font())
 
     def _paint_badge(self, p: QPainter, deco: Decoration, x: float, y: int, max_x: float) -> float:
         font = QFont(self.font())
