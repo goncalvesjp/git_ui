@@ -1,0 +1,6 @@
+# PyInstaller : bundle macOS (make macos)
+a = Analysis(['../main.py'], pathex=['..'], excludes=['PyQt6.QtMultimedia', 'PyQt6.QtWebEngineCore'])
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='GitUI', console=False)
+coll = COLLECT(exe, a.binaries, a.datas, name='GitUI')
+app = BUNDLE(coll, name='GitUI.app', bundle_identifier='local.gitui')
