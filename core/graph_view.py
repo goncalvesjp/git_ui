@@ -24,10 +24,12 @@ CELL_PAD = 6
 LANE_COLORS = ["#4e9af1", "#e5734a", "#57b560", "#c26be0", "#e0b43a", "#2fb8b8", "#e0507a", "#8a8f98"]
 BADGE_COLORS = {"local": "#3f8f4a", "remote": "#3a6fb0", "tag": "#b08a1f", "head": "#8a3fb0"}
 
-# Mode « comparer 2 branches » : A, B, et l'historique commun aux deux (indices de LANE_COLORS).
-COMPARE_A_COLOR = 0
-COMPARE_B_COLOR = 1
-COMPARE_COMMON_COLOR = 7
+# Mode « comparer 2 branches » : A, B, et l'historique commun aux deux. Indices decales hors de la
+# plage des branches reelles (qui commence a 0) pour ne jamais recevoir une couleur personnalisee
+# destinee a une branche ; le modulo sur LANE_COLORS retombe neanmoins sur les memes teintes qu'avant.
+COMPARE_A_COLOR = 10_000
+COMPARE_B_COLOR = 10_001
+COMPARE_COMMON_COLOR = 10_007
 
 
 def lane_color(index: int) -> QColor:
@@ -46,6 +48,7 @@ class CommitGraphView(QAbstractScrollArea):
         self._max_lanes = 1
         self._branch_colors: Dict[str, int] = {}
         self._commit_color: Optional[Callable[[str], int]] = None
+        self._color_table: Dict[int, QColor] = {}
         self._selected = -1
         self.empty_message = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -80,6 +83,14 @@ class CommitGraphView(QAbstractScrollArea):
         self._update_scrollbar()
         self.viewport().update()
         self.commitSelected.emit(None)
+
+    def set_color_table(self, color_table: Dict[int, QColor]) -> None:
+        """Couleurs personnalisees (indice de branche -> QColor), en complement de `LANE_COLORS`."""
+        self._color_table = color_table
+        self.viewport().update()
+
+    def _color_for(self, index: int) -> QColor:
+        return self._color_table.get(index) or lane_color(index)
 
     def _tip_color(self, commit: Commit) -> Optional[int]:
         for deco in commit.decorations:
@@ -229,7 +240,7 @@ class CommitGraphView(QAbstractScrollArea):
         rect = QRectF(x, y + 4, w, ROW_H - 8)
         p.setPen(Qt.PenStyle.NoPen)
         branch = decoration_color(deco, self._branch_colors)
-        p.setBrush(lane_color(branch) if branch is not None else QColor(BADGE_COLORS.get(deco.kind, "#666666")))
+        p.setBrush(self._color_for(branch) if branch is not None else QColor(BADGE_COLORS.get(deco.kind, "#666666")))
         p.drawRoundedRect(rect, 4, 4)
         p.setFont(font)
         p.setPen(QColor("white"))
@@ -248,7 +259,7 @@ class CommitGraphView(QAbstractScrollArea):
         p.setBrush(Qt.BrushStyle.NoBrush)
 
         def link(x1: float, y1: float, x2: float, y2: float, color: int) -> None:
-            pen = QPen(lane_color(color), 2)
+            pen = QPen(self._color_for(color), 2)
             p.setPen(pen)
             if x1 == x2:
                 p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
@@ -266,7 +277,7 @@ class CommitGraphView(QAbstractScrollArea):
             link(node, mid, cx(lane), bottom, color)
 
         base = self.palette().base().color()
-        p.setPen(QPen(lane_color(row.color), 2))
-        p.setBrush(base if row.is_merge else lane_color(row.color))
+        p.setPen(QPen(self._color_for(row.color), 2))
+        p.setBrush(base if row.is_merge else self._color_for(row.color))
         p.drawEllipse(QPointF(node, mid), NODE_R, NODE_R)
         p.restore()

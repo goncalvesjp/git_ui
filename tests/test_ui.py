@@ -1,4 +1,6 @@
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPalette
+from PyQt6.QtWidgets import QApplication
 
 from core.git_explorer import GitExplorer
 from core.graph_view import COMPARE_A_COLOR, COMPARE_B_COLOR, COMPARE_COMMON_COLOR
@@ -51,6 +53,35 @@ def test_compare_needs_two_distinct_branches(repo_dir):
     win.compare_b_combo.setCurrentIndex(win.compare_b_combo.findText("main"))
     win.compare_box.setChecked(True)
     assert win.graph._commits == []
+
+
+def test_custom_branch_color_overrides_palette_and_persists(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    index = win._branch_colors["main"]
+    custom = QColor("#ff00aa")
+    win._set_branch_color("main", custom)
+    assert win._color_table[index] == custom
+    assert win.graph._color_for(index) == custom
+
+    # persistance : une nouvelle fenetre relit la couleur personnalisee depuis QSettings
+    win2 = GitExplorer(str(repo_dir))
+    assert win2._custom_colors["main"] == custom
+    assert win2._color_table[win2._branch_colors["main"]] == custom
+
+
+def test_theme_switch_changes_application_palette_and_persists(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win._set_theme("dark")
+    dark_base = QApplication.instance().palette().color(QPalette.ColorRole.Base)
+    assert dark_base.lightness() < 100
+
+    win._set_theme("light")
+    light_base = QApplication.instance().palette().color(QPalette.ColorRole.Base)
+    assert light_base.lightness() > 150
+
+    win._set_theme("dark")
+    win2 = GitExplorer(str(repo_dir))
+    assert win2.action_theme_dark.isChecked()
 
 
 def test_click_commit_shows_message(repo_dir):

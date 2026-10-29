@@ -1,6 +1,7 @@
 import subprocess
 
 import pytest
+from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QApplication
 
 _app = None
@@ -11,6 +12,21 @@ def qapp():
     global _app
     _app = QApplication.instance() or QApplication([])
     return _app
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(tmp_path, monkeypatch):
+    """GitExplorer persiste (dernier depot, couleurs, theme) via QSettings("GitUI", "GitUI") :
+    rediriger vers un fichier ini temporaire pour ne jamais lire ni ecrire les vraies
+    preferences systeme de l'utilisateur pendant les tests."""
+    import core.git_explorer as git_explorer
+    ini_path = tmp_path / "settings.ini"
+
+    class _TestSettings(QSettings):
+        def __init__(self, *_args, **_kwargs):
+            super().__init__(str(ini_path), QSettings.Format.IniFormat)
+
+    monkeypatch.setattr(git_explorer, "QSettings", _TestSettings)
 
 
 def git(cwd, *args):

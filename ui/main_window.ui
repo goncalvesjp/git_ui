@@ -86,7 +86,14 @@
     <addaction name="separator"/>
     <addaction name="action_quit"/>
    </widget>
+   <widget class="QMenu" name="menu_view">
+    <property name="title"><string>&amp;Affichage</string></property>
+    <addaction name="action_theme_system"/>
+    <addaction name="action_theme_light"/>
+    <addaction name="action_theme_dark"/>
+   </widget>
    <addaction name="menu_file"/>
+   <addaction name="menu_view"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
   <action name="action_open">
@@ -100,6 +107,19 @@
   <action name="action_quit">
    <property name="text"><string>&amp;Quitter</string></property>
    <property name="shortcut"><string>Ctrl+Q</string></property>
+  </action>
+  <action name="action_theme_system">
+   <property name="checkable"><bool>true</bool></property>
+   <property name="checked"><bool>true</bool></property>
+   <property name="text"><string>&amp;Système</string></property>
+  </action>
+  <action name="action_theme_light">
+   <property name="checkable"><bool>true</bool></property>
+   <property name="text"><string>&amp;Clair</string></property>
+  </action>
+  <action name="action_theme_dark">
+   <property name="checkable"><bool>true</bool></property>
+   <property name="text"><string>&amp;Sombre</string></property>
   </action>
  </widget>
  <resources/>

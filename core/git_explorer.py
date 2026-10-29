@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import html
-from typing import List, Optional
+import json
+from typing import Dict, List, Optional, Tuple
 
 from PyQt6.QtCore import QSettings, Qt, QTimer, QUrl
-from PyQt6.QtGui import QFont, QIcon, QPixmap
-from PyQt6.QtWidgets import QFileDialog, QMainWindow, QCheckBox, QMessageBox, QTreeWidgetItem
+from PyQt6.QtGui import QActionGroup, QColor, QFont
+from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QMainWindow, QCheckBox, QMessageBox, QTreeWidgetItem, QWidget
 
 from core.git_repo import Commit, GitError, GitRepository, RefInfo
 from core.branch_colors import assign_colors, branch_key
+from core.color_swatch import ColorSwatch
 from core.graph_view import (BADGE_COLORS, COMPARE_A_COLOR, COMPARE_B_COLOR, COMPARE_COMMON_COLOR,
                              CommitGraphView, lane_color)
+from core.theme import apply_theme
 from gui.ui_main_window import Ui_MainWindow
 
 COMMIT_LIMIT = 5000
@@ -27,7 +30,10 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self._group_boxes: List[tuple] = []
         self._branch_boxes: List[QCheckBox] = []
         self._branch_colors: dict = {}
+        self._color_table: Dict[int, QColor] = {}
+        self._swatches: List[Tuple[str, ColorSwatch]] = []
         self._settings = QSettings("GitUI", "GitUI")
+        self._custom_colors: Dict[str, QColor] = self._load_custom_colors()
 
         self.graph = CommitGraphView()
         self.graph_layout.addWidget(self.graph)
@@ -50,6 +56,17 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self.compare_b_combo.currentIndexChanged.connect(self._on_item_changed)
         self.graph.commitSelected.connect(self._show_details)
         self.detail_view.anchorClicked.connect(self._on_anchor)
+
+        self._theme_actions = {"system": self.action_theme_system, "light": self.action_theme_light,
+                               "dark": self.action_theme_dark}
+        self._theme_group = QActionGroup(self)
+        self._theme_group.setExclusive(True)
+        for mode, action in self._theme_actions.items():
+            self._theme_group.addAction(action)
+            action.triggered.connect(lambda _checked, m=mode: self._set_theme(m))
+        theme_mode = self._settings.value("theme", "system", type=str)
+        self._theme_actions.get(theme_mode, self.action_theme_system).setChecked(True)
+        apply_theme(theme_mode)
 
         path = repo_path or self._settings.value("last_repo", ".", type=str)
         if not self.open_repository(path) and repo_path is None:
@@ -95,8 +112,10 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
     def _fill_tree(self, refs: List[RefInfo], previously: Optional[List[str]]) -> None:
         self._loading_tree = True
         self._branch_colors = assign_colors(refs)
+        self._rebuild_color_table()
         self._group_boxes: List[tuple] = []  # (case du groupe, [cases des branches])
         self._branch_boxes: List[QCheckBox] = []
+        self._swatches = []
         self.branch_tree.clear()
         groups = [("local", "Branches locales"), ("remote", "Branches distantes"), ("head", "")]
         for kind, title in groups:
@@ -121,15 +140,24 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
                 box.setChecked(previously is None or ref.full_name in previously)
                 box.setToolTip(ref.full_name)
                 box.setProperty("ref", ref.full_name)
-                index = self._branch_colors.get(branch_key(ref.short_name, ref.kind))
-                if index is not None:
-                    box.setIcon(self._swatch(index))
                 if ref.is_current:
                     font = QFont(box.font())
                     font.setBold(True)
                     box.setFont(font)
                 box.toggled.connect(self._on_item_changed)
-                self.branch_tree.setItemWidget(item, 0, box)
+                row = QWidget()
+                row_layout = QHBoxLayout(row)
+                row_layout.setContentsMargins(4, 0, 2, 0)
+                row_layout.setSpacing(4)
+                key = branch_key(ref.short_name, ref.kind)
+                index = self._branch_colors.get(key)
+                if index is not None:
+                    swatch = ColorSwatch(self._color_for(index))
+                    swatch.colorChosen.connect(lambda color, k=key: self._set_branch_color(k, color))
+                    row_layout.addWidget(swatch)
+                    self._swatches.append((key, swatch))
+                row_layout.addWidget(box, 1)
+                self.branch_tree.setItemWidget(item, 0, row)
                 boxes.append(box)
             self._branch_boxes.extend(boxes)
             if parent is not None and group_box is not None:
@@ -138,12 +166,6 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
                 parent.setExpanded(True)
         self._loading_tree = False
         self._sync_all_check()
-
-    @staticmethod
-    def _swatch(index: int) -> QIcon:
-        pix = QPixmap(12, 12)
-        pix.fill(lane_color(index))
-        return QIcon(pix)
 
     def _set_boxes(self, boxes: List[QCheckBox], checked: bool) -> None:
         self._loading_tree = True
@@ -177,6 +199,43 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             return
         self._sync_all_check()
         self._reload_timer.start()
+
+    # -- couleurs personnalisees -----------------------------------------------
+    def _load_custom_colors(self) -> Dict[str, QColor]:
+        raw = self._settings.value("custom_branch_colors", "{}", type=str)
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return {}
+        return {key: QColor(value) for key, value in data.items() if QColor(value).isValid()}
+
+    def _save_custom_colors(self) -> None:
+        data = {key: color.name() for key, color in self._custom_colors.items()}
+        self._settings.setValue("custom_branch_colors", json.dumps(data))
+
+    def _rebuild_color_table(self) -> None:
+        self._color_table = {index: self._custom_colors[key]
+                             for key, index in self._branch_colors.items() if key in self._custom_colors}
+        self.graph.set_color_table(self._color_table)
+
+    def _color_for(self, index: int) -> QColor:
+        return self._color_table.get(index) or lane_color(index)
+
+    def _set_branch_color(self, key: str, color: QColor) -> None:
+        self._custom_colors[key] = color
+        self._save_custom_colors()
+        self._rebuild_color_table()
+        for swatch_key, swatch in self._swatches:
+            if swatch_key == key:
+                swatch.set_color(color)
+        self.graph.viewport().update()
+        self._show_details(self.graph.selected_commit())
+
+    # -- theme -------------------------------------------------------------
+    def _set_theme(self, mode: str) -> None:
+        self._settings.setValue("theme", mode)
+        apply_theme(mode)
+        self.graph.viewport().update()
 
     # -- comparaison de 2 branches --------------------------------------------
     def _fill_compare_combos(self, refs: List[RefInfo]) -> None:
