@@ -10,7 +10,8 @@ from PyQt6.QtWidgets import QFileDialog, QMainWindow, QCheckBox, QMessageBox, QT
 
 from core.git_repo import Commit, GitError, GitRepository, RefInfo
 from core.branch_colors import assign_colors, branch_key
-from core.graph_view import BADGE_COLORS, CommitGraphView, lane_color
+from core.graph_view import (BADGE_COLORS, COMPARE_A_COLOR, COMPARE_B_COLOR, COMPARE_COMMON_COLOR,
+                             CommitGraphView, lane_color)
 from gui.ui_main_window import Ui_MainWindow
 
 COMMIT_LIMIT = 5000
@@ -44,6 +45,9 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self.action_quit.triggered.connect(self.close)
         self.all_branches_check.clicked.connect(self._on_all_clicked)
         self.branch_tree.itemChanged.connect(self._on_item_changed)
+        self.compare_box.toggled.connect(self._on_compare_toggled)
+        self.compare_a_combo.currentIndexChanged.connect(self._on_item_changed)
+        self.compare_b_combo.currentIndexChanged.connect(self._on_item_changed)
         self.graph.commitSelected.connect(self._show_details)
         self.detail_view.anchorClicked.connect(self._on_anchor)
 
@@ -82,6 +86,7 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             QMessageBox.warning(self, "GitUI", str(exc))
             return
         self._fill_tree(refs, previously)
+        self._fill_compare_combos(refs)
         self.reload_commits()
 
     # -- arbre des branches --------------------------------------------------
@@ -173,10 +178,38 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self._sync_all_check()
         self._reload_timer.start()
 
+    # -- comparaison de 2 branches --------------------------------------------
+    def _fill_compare_combos(self, refs: List[RefInfo]) -> None:
+        previous = (self.compare_a_combo.currentData(), self.compare_b_combo.currentData())
+        current = next((r.full_name for r in refs if r.is_current), None)
+        branches = [r for r in refs if r.kind in ("local", "remote")]
+        for combo, prev, default in ((self.compare_a_combo, previous[0], current),
+                                      (self.compare_b_combo, previous[1], None)):
+            combo.blockSignals(True)
+            combo.clear()
+            for ref in branches:
+                combo.addItem(ref.short_name, ref.full_name)
+            wanted = prev or default
+            index = combo.findData(wanted) if wanted else -1
+            combo.setCurrentIndex(index if index >= 0 else min(1, combo.count() - 1))
+            combo.blockSignals(False)
+
+    def _on_compare_toggled(self, checked: bool) -> None:
+        self.branch_tree.setEnabled(not checked)
+        self.all_branches_check.setEnabled(not checked)
+        self._reload_timer.stop()
+        self.reload_commits()
+
     # -- commits -------------------------------------------------------------
     def reload_commits(self) -> None:
         if self.repo is None:
             return
+        if self.compare_box.isChecked():
+            self._reload_compare()
+        else:
+            self._reload_normal()
+
+    def _reload_normal(self) -> None:
         refs = self._checked_refs()
         keep = self.graph.selected_commit()
         try:
@@ -190,6 +223,41 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             self.graph.select_hash(keep.hash)
         note = f" (limité aux {COMMIT_LIMIT} plus récents)" if len(commits) >= COMMIT_LIMIT else ""
         self.statusbar.showMessage(f"{len(commits)} commits{note} — {len(refs)} branche(s) sélectionnée(s)")
+
+    def _reload_compare(self) -> None:
+        ref_a, ref_b = self.compare_a_combo.currentData(), self.compare_b_combo.currentData()
+        keep = self.graph.selected_commit()
+        if not ref_a or not ref_b or ref_a == ref_b:
+            self.graph.empty_message = "Choisissez deux branches différentes à comparer"
+            self.graph.set_commits([])
+            self.statusbar.showMessage("Comparaison : choisissez deux branches différentes")
+            return
+        try:
+            commits = self.repo.load_commits([ref_a, ref_b], COMMIT_LIMIT)
+            hashes_a = self.repo.commit_hashes(ref_a)
+            hashes_b = self.repo.commit_hashes(ref_b)
+        except GitError as exc:
+            QMessageBox.warning(self, "GitUI", str(exc))
+            return
+
+        def commit_color(commit_hash: str) -> int:
+            in_a, in_b = commit_hash in hashes_a, commit_hash in hashes_b
+            if in_a and not in_b:
+                return COMPARE_A_COLOR
+            if in_b and not in_a:
+                return COMPARE_B_COLOR
+            return COMPARE_COMMON_COLOR
+
+        self.graph.empty_message = "Aucun commit"
+        self.graph.set_commits(commits, self._branch_colors, commit_color)
+        if keep is not None:
+            self.graph.select_hash(keep.hash)
+        only_a = sum(1 for c in commits if c.hash in hashes_a and c.hash not in hashes_b)
+        only_b = sum(1 for c in commits if c.hash in hashes_b and c.hash not in hashes_a)
+        a_name, b_name = self.compare_a_combo.currentText(), self.compare_b_combo.currentText()
+        self.statusbar.showMessage(
+            f"Comparaison {a_name} ↔ {b_name} — {only_a} commit(s) propre(s) à {a_name}, "
+            f"{only_b} propre(s) à {b_name}")
 
     def _show_details(self, commit: Optional[Commit]) -> None:
         if commit is None or self.repo is None:

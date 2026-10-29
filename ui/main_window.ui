@@ -33,6 +33,31 @@
           </column>
          </widget>
         </item>
+        <item>
+         <widget class="QGroupBox" name="compare_box">
+          <property name="title"><string>Comparer 2 branches</string></property>
+          <property name="checkable"><bool>true</bool></property>
+          <property name="checked"><bool>false</bool></property>
+          <layout class="QFormLayout" name="compare_layout">
+           <item row="0" column="0">
+            <widget class="QLabel" name="compare_a_label">
+             <property name="text"><string>Branche A</string></property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QComboBox" name="compare_a_combo"/>
+           </item>
+           <item row="1" column="0">
+            <widget class="QLabel" name="compare_b_label">
+             <property name="text"><string>Branche B</string></property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QComboBox" name="compare_b_combo"/>
+           </item>
+          </layout>
+         </widget>
+        </item>
        </layout>
       </widget>
       <widget class="QSplitter" name="right_splitter">

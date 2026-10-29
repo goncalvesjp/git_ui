@@ -1,7 +1,7 @@
 """Vue graphique des commits : graphe des branches + sujet + auteur + date + hash court."""
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPen,
@@ -24,6 +24,11 @@ CELL_PAD = 6
 LANE_COLORS = ["#4e9af1", "#e5734a", "#57b560", "#c26be0", "#e0b43a", "#2fb8b8", "#e0507a", "#8a8f98"]
 BADGE_COLORS = {"local": "#3f8f4a", "remote": "#3a6fb0", "tag": "#b08a1f", "head": "#8a3fb0"}
 
+# Mode « comparer 2 branches » : A, B, et l'historique commun aux deux (indices de LANE_COLORS).
+COMPARE_A_COLOR = 0
+COMPARE_B_COLOR = 1
+COMPARE_COMMON_COLOR = 7
+
 
 def lane_color(index: int) -> QColor:
     return QColor(LANE_COLORS[index % len(LANE_COLORS)])
@@ -40,6 +45,7 @@ class CommitGraphView(QAbstractScrollArea):
         self._rows: List[GraphRow] = []
         self._max_lanes = 1
         self._branch_colors: Dict[str, int] = {}
+        self._commit_color: Optional[Callable[[str], int]] = None
         self._selected = -1
         self.empty_message = ""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -62,10 +68,14 @@ class CommitGraphView(QAbstractScrollArea):
         self.setViewportMargins(0, self._header.sizeHint().height(), 0, 0)
 
     # -- donnees -------------------------------------------------------------
-    def set_commits(self, commits: Sequence[Commit], branch_colors: Optional[Dict[str, int]] = None) -> None:
+    def set_commits(self, commits: Sequence[Commit], branch_colors: Optional[Dict[str, int]] = None,
+                    commit_color: Optional[Callable[[str], int]] = None) -> None:
+        """`commit_color` (hash -> couleur) active le mode comparaison : il prime sur les
+        couleurs par branche pour le dessin du graphe (noeuds et liens)."""
         self._commits = list(commits)
         self._branch_colors = branch_colors or {}
-        self._rows, self._max_lanes = compute_graph(self._commits, self._tip_color)
+        self._commit_color = commit_color
+        self._rows, self._max_lanes = compute_graph(self._commits, self._tip_color, self._commit_color)
         self._selected = -1
         self._update_scrollbar()
         self.viewport().update()

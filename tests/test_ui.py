@@ -1,6 +1,7 @@
 from PyQt6.QtCore import Qt
 
 from core.git_explorer import GitExplorer
+from core.graph_view import COMPARE_A_COLOR, COMPARE_B_COLOR, COMPARE_COMMON_COLOR
 
 
 def test_branch_selection_filters_graph(repo_dir):
@@ -20,6 +21,36 @@ def test_branch_selection_filters_graph(repo_dir):
     assert win.graph._commits == []
     win._on_all_clicked(True)
     assert len(win.graph._commits) == 5
+
+
+def test_compare_two_branches_colors_graph(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win.compare_a_combo.setCurrentIndex(win.compare_a_combo.findText("main"))
+    win.compare_b_combo.setCurrentIndex(win.compare_b_combo.findText("other"))
+    win.compare_box.setChecked(True)
+    assert not win.branch_tree.isEnabled() and not win.all_branches_check.isEnabled()
+
+    def color_of(subject: str):
+        index = next(i for i, c in enumerate(win.graph._commits) if c.subject == subject)
+        return win.graph._rows[index].color
+
+    # "other" diverge de "main" apres c2 : f1 et le merge sont propres a main, o1 a other.
+    assert color_of("f1") == COMPARE_A_COLOR
+    assert color_of("merge feature") == COMPARE_A_COLOR
+    assert color_of("o1") == COMPARE_B_COLOR
+    assert color_of("c1") == COMPARE_COMMON_COLOR
+    assert color_of("c2") == COMPARE_COMMON_COLOR
+
+    win.compare_box.setChecked(False)
+    assert win.branch_tree.isEnabled()
+
+
+def test_compare_needs_two_distinct_branches(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win.compare_a_combo.setCurrentIndex(win.compare_a_combo.findText("main"))
+    win.compare_b_combo.setCurrentIndex(win.compare_b_combo.findText("main"))
+    win.compare_box.setChecked(True)
+    assert win.graph._commits == []
 
 
 def test_click_commit_shows_message(repo_dir):

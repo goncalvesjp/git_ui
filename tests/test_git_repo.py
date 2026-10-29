@@ -29,6 +29,15 @@ def test_load_commits_all_and_subset(repo_dir):
     assert repo.load_commits([]) == []
 
 
+def test_commit_hashes(repo_dir):
+    repo = GitRepository.discover(str(repo_dir))
+    main_hashes = repo.commit_hashes("refs/heads/main")
+    other_hashes = repo.commit_hashes("refs/heads/other")
+    assert {c.hash for c in repo.load_commits(["refs/heads/main"])} == main_hashes
+    assert other_hashes - main_hashes  # "other" a au moins un commit propre (o1)
+    assert main_hashes & other_hashes  # et partage une base commune (c1)
+
+
 def test_commit_details(repo_dir):
     repo = GitRepository.discover(str(repo_dir))
     f1 = next(c for c in repo.load_commits(["refs/heads/feature"]) if c.subject == "f1")

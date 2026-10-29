@@ -41,3 +41,17 @@ def test_empty():
 def test_tip_color_is_used_for_new_lane_and_propagated():
     rows, _ = compute_graph([c("b", "a"), c("a")], tip_color=lambda commit: 5 if commit.hash == "b" else None)
     assert rows[0].color == 5 and rows[1].color == 5
+
+
+def test_commit_color_colors_every_commit_by_its_own_category():
+    # m (parents b, f) ; f -> a ; b -> a : couleur fixee par hash, pas par voie ni propagee.
+    category = {"m": 9, "f": 1, "b": 2, "a": 0}
+    rows, _ = compute_graph([c("m", "b", "f"), c("f", "a"), c("b", "a"), c("a")],
+                            commit_color=category.__getitem__)
+    assert [r.color for r in rows] == [9, 1, 2, 0]
+    # chaque lien du merge vers un parent porte la couleur de ce parent, pas celle de "m"
+    assert dict(rows[0].bottom) == {0: 2, 1: 1}
+    # la voie qui traverse la ligne de "f" (en attente de "b") prend la couleur de "b", pas celle de "f"
+    assert rows[1].through == [(0, 2)]
+    # "a" est commun aux deux parents : les deux liens qui y menent portent sa couleur
+    assert rows[1].bottom == [(1, 0)] and rows[2].bottom == [(1, 0)]

@@ -160,6 +160,10 @@ class GitRepository:
                                   datetime.fromtimestamp(int(ts)), subject, parse_decorations(deco)))
         return commits
 
+    def commit_hashes(self, ref_name: str) -> set:
+        """Hash de tous les commits atteignables depuis `ref_name` (comparaison de 2 branches)."""
+        return set(self._git(["rev-list", ref_name]).split())
+
     def commit_details(self, commit_hash: str) -> CommitDetails:
         fmt = FIELD_SEP.join(["%H", "%an", "%ae", "%at", "%P", "%B"])
         out = self._git(["show", "-s", f"--format={fmt}", commit_hash])
