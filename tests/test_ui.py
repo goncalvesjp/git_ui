@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QApplication
 
@@ -89,6 +89,19 @@ def test_click_commit_shows_message(repo_dir):
     win.graph.select_hash(next(c.hash for c in win.graph._commits if c.subject == "f1"))
     assert "corps du message" in win.detail_view.toPlainText()
     assert "f.txt" in win.detail_view.toPlainText()
+
+
+def test_clicking_a_file_shows_its_diff_and_back_returns_to_commit(repo_dir):
+    win = GitExplorer(str(repo_dir))
+    win.graph.select_hash(next(c.hash for c in win.graph._commits if c.subject == "f1"))
+
+    win._on_anchor(QUrl("diff:/f.txt"))
+    diff_text = win.detail_view.toPlainText()
+    assert "Retour au commit" in diff_text
+    assert "f.txt" in diff_text and "+f" in diff_text
+
+    win._on_anchor(QUrl("back:"))
+    assert "corps du message" in win.detail_view.toPlainText()
 
 
 def test_paint_does_not_crash(repo_dir):

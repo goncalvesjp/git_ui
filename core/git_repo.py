@@ -181,3 +181,10 @@ class GitRepository:
                 files.append((status[:1], path.replace("\t", " → ")))
         return CommitDetails(h, author, email, datetime.fromtimestamp(int(ts)),
                              parent_list, message.strip(), tuple(files))
+
+    def file_diff(self, commit_hash: str, path: str, parent_hash: Optional[str]) -> str:
+        """Diff unifie d'un seul fichier pour ce commit (compare a `parent_hash`, ou a l'arbre
+        vide si le commit n'a pas de parent — comme `commit_details` pour la liste des fichiers)."""
+        if parent_hash:
+            return self._git(["diff", "--no-color", parent_hash, commit_hash, "--", path])
+        return self._git(["diff-tree", "--no-color", "-p", "--no-commit-id", "--root", commit_hash, "--", path])

@@ -48,6 +48,18 @@ def test_commit_details(repo_dir):
     assert repo.commit_details(root.hash).files == (("A", "a.txt"),)
 
 
+def test_file_diff(repo_dir):
+    repo = GitRepository.discover(str(repo_dir))
+    f1 = next(c for c in repo.load_commits(["refs/heads/feature"]) if c.subject == "f1")
+    diff = repo.file_diff(f1.hash, "f.txt", f1.parents[0])
+    assert "f.txt" in diff and "+f" in diff
+
+    root = repo.load_commits(["refs/heads/main"])[-1]  # c1, racine (pas de parent)
+    assert root.parents == ()
+    root_diff = repo.file_diff(root.hash, "a.txt", None)
+    assert "a.txt" in root_diff and "+1" in root_diff
+
+
 def test_not_a_repo(tmp_path):
     with pytest.raises(GitError):
         GitRepository.discover(str(tmp_path))

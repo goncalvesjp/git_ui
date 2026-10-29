@@ -4,11 +4,11 @@
 
 GitUI : application PyQt6 (lecture seule) pour visualiser un dépôt git : graphe des branches avec noms
 courts (badges locales / distantes / tags), détail d'un commit au clic (message, parents cliquables,
-fichiers modifiés), filtre de branches par cases à cocher (« Toutes les branches » en tri-état),
-comparaison de 2 branches (commits propres à chacune en 2 couleurs, historique commun en gris), couleur
-de branche personnalisable (clic sur le carré devant son nom) et thème Clair / Sombre / Système (menu
-Affichage). Interface et code en français. Dépend du binaire `git` du PATH (sous-processus, aucune lib
-git Python).
+fichiers modifiés cliquables affichant leur diff, avec retour au commit), filtre de branches par cases
+à cocher (« Toutes les branches » en tri-état), comparaison de 2 branches (commits propres à chacune en
+2 couleurs, historique commun en gris), couleur de branche personnalisable (clic sur le carré devant son
+nom) et thème Clair / Sombre / Système (menu Affichage). Interface et code en français. Dépend du binaire
+`git` du PATH (sous-processus, aucune lib git Python).
 
 ## Commandes
 

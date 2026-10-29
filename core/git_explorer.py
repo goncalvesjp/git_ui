@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote, unquote
 
 from PyQt6.QtCore import QSettings, Qt, QTimer, QUrl
 from PyQt6.QtGui import QActionGroup, QColor, QFont
@@ -18,7 +19,19 @@ from core.theme import apply_theme
 from gui.ui_main_window import Ui_MainWindow
 
 COMMIT_LIMIT = 5000
+DIFF_LINE_LIMIT = 2000
 STATUS_LABELS = {"A": "ajouté", "M": "modifié", "D": "supprimé", "R": "renommé", "C": "copié", "T": "type"}
+
+
+def _diff_line_html(line: str) -> str:
+    escaped = html.escape(line)
+    if line.startswith("+") and not line.startswith("+++"):
+        return f'<span style="color:#2fa84f">{escaped}</span>'
+    if line.startswith("-") and not line.startswith("---"):
+        return f'<span style="color:#d1453b">{escaped}</span>'
+    if line.startswith("@@"):
+        return f'<span style="color:#4e9af1">{escaped}</span>'
+    return escaped
 
 
 class GitExplorer(QMainWindow, Ui_MainWindow):
@@ -333,7 +346,8 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             for b in commit.decorations)
         parents = ", ".join(f'<a href="commit:{p}">{p[:7]}</a>' for p in d.parents) or "—"
         files = "".join(
-            f"<li><b>{e(s)}</b> {e(path)} <i>({STATUS_LABELS.get(s, s)})</i></li>" for s, path in d.files[:300])
+            f'<li><a href="diff:/{quote(path.rsplit(" → ", 1)[-1], safe="/")}">'
+            f"<b>{e(s)}</b> {e(path)}</a> <i>({STATUS_LABELS.get(s, s)})</i></li>" for s, path in d.files[:300])
         more = f"<p>… {len(d.files) - 300} fichiers de plus</p>" if len(d.files) > 300 else ""
         self.detail_view.setHtml(
             f"<p>{badges}</p>"
@@ -344,7 +358,32 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
             f"<pre style='font-size:13px'>{e(d.message)}</pre>"
             f"<p><b>{len(d.files)} fichier(s) modifié(s)</b></p><ul>{files}</ul>{more}")
 
+    def _show_diff(self, commit: Commit, path: str) -> None:
+        if self.repo is None:
+            return
+        try:
+            parent = commit.parents[0] if commit.parents else None
+            diff_text = self.repo.file_diff(commit.hash, path, parent)
+        except GitError as exc:
+            self.detail_view.setPlainText(str(exc))
+            return
+        e = html.escape
+        lines = diff_text.splitlines() or ["(aucune différence — fichier binaire identique ou renommage pur)"]
+        body = "\n".join(_diff_line_html(line) for line in lines[:DIFF_LINE_LIMIT])
+        more = (f"<p>… diff tronqué ({len(lines) - DIFF_LINE_LIMIT} ligne(s) de plus)</p>"
+                if len(lines) > DIFF_LINE_LIMIT else "")
+        self.detail_view.setHtml(
+            f'<p><a href="back:">&larr; Retour au commit</a></p>'
+            f"<p><b>{e(path)}</b> &mdash; <code>{commit.short_hash}</code></p>"
+            f"<pre style='font-size:12px; white-space:pre-wrap'>{body}</pre>{more}")
+
     def _on_anchor(self, url: QUrl) -> None:
         if url.scheme() == "commit":
             if not self.graph.select_hash(url.path()):
                 self.statusbar.showMessage("Ce commit n'est pas dans les branches sélectionnées.", 5000)
+        elif url.scheme() == "diff":
+            commit = self.graph.selected_commit()
+            if commit is not None:
+                self._show_diff(commit, unquote(url.path().lstrip("/")))
+        elif url.scheme() == "back":
+            self._show_details(self.graph.selected_commit())
