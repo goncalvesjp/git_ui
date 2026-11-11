@@ -92,10 +92,18 @@
     <addaction name="action_theme_light"/>
     <addaction name="action_theme_dark"/>
    </widget>
+   <widget class="QMenu" name="menu_help">
+    <property name="title"><string>A&amp;ide</string></property>
+    <addaction name="action_about"/>
+   </widget>
    <addaction name="menu_file"/>
    <addaction name="menu_view"/>
+   <addaction name="menu_help"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
+  <action name="action_about">
+   <property name="text"><string>À &amp;propos</string></property>
+  </action>
   <action name="action_open">
    <property name="text"><string>&amp;Ouvrir un dépôt…</string></property>
    <property name="shortcut"><string>Ctrl+O</string></property>

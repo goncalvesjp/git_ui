@@ -8,9 +8,10 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote
 
 from PyQt6.QtCore import QSettings, Qt, QTimer, QUrl
-from PyQt6.QtGui import QActionGroup, QColor, QFont
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QFont
 from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QMainWindow, QCheckBox, QMessageBox, QTreeWidgetItem, QWidget
 
+from core.about import show_about
 from core.git_repo import Commit, GitError, GitRepository, RefInfo
 from core.branch_colors import assign_colors, branch_key
 from core.color_swatch import ColorSwatch
@@ -63,6 +64,8 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self.action_open.triggered.connect(self.choose_repository)
         self.action_refresh.triggered.connect(self.refresh)
         self.action_quit.triggered.connect(self.close)
+        self.action_about.setMenuRole(QAction.MenuRole.AboutRole)
+        self.action_about.triggered.connect(lambda: show_about(self))
         self.all_branches_check.clicked.connect(self._on_all_clicked)
         self.branch_tree.itemChanged.connect(self._on_item_changed)
         self.compare_box.toggled.connect(self._on_compare_toggled)

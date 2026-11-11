@@ -138,3 +138,18 @@ def test_icon_asset_exists_and_loads():
     from core.resources import resource_path
 
     assert not QIcon(resource_path("assets/icon.png")).isNull()
+
+
+def test_about_action_shows_dialog(repo_dir):
+    from unittest.mock import patch
+    win = GitExplorer(str(repo_dir))
+    with patch("core.git_explorer.show_about") as show:
+        win.action_about.trigger()
+    show.assert_called_once_with(win)
+
+
+def test_about_text_contains_version_and_license():
+    from core import about
+    text = about.about_text()
+    assert about.get_version() != "inconnue" and about.get_version() in text
+    assert "GPL" in text
