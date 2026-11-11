@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Calcul des voies (« lanes ») du graphe de commits, sans aucune dependance Qt."""
 from __future__ import annotations
 

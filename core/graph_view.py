@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Vue graphique des commits : graphe des branches + sujet + auteur + date + hash court."""
 from __future__ import annotations
 

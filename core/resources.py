@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Chemin des ressources, y compris dans un executable PyInstaller (dossier temporaire _MEIPASS)."""
 import os
 import sys

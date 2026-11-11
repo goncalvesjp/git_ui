@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Mode clair / sombre / systeme, independant du theme de l'OS (style Fusion force)."""
 from __future__ import annotations
 

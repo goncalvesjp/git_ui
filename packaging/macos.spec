@@ -1,5 +1,5 @@
 # PyInstaller : bundle macOS (make macos)
-a = Analysis(['../main.py'], pathex=['..'], datas=[('../assets/icon.png', 'assets')], excludes=['PyQt6.QtMultimedia', 'PyQt6.QtWebEngineCore'])
+a = Analysis(['../main.py'], pathex=['..'], datas=[('../assets/icon.png', 'assets'), ('../LICENSE', '.')], excludes=['PyQt6.QtMultimedia', 'PyQt6.QtWebEngineCore'])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='GitUI', console=False)
 coll = COLLECT(exe, a.binaries, a.datas, name='GitUI')

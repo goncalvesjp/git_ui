@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Une couleur (indice de palette) par branche, partagee entre liste, badges et graphe."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fenetre principale : branches a cocher, graphe des commits, detail du commit."""
 from __future__ import annotations
 

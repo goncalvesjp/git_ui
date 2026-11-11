@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Petit carre de couleur cliquable : ouvre un selecteur et notifie le choix."""
 from __future__ import annotations
 

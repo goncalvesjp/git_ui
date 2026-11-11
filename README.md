@@ -75,3 +75,9 @@ tests/                  pytest
 Pour modifier l'interface, éditez `ui/main_window.ui` (Qt Designer) puis lancez `make ui`.
 Pour régénérer l'icône : `.venv/bin/python tools/make_icon.py`.
 Détails de conception : voir [CLAUDE.md](CLAUDE.md).
+
+## Licence
+
+© 2026 Jean-Pierre Gonçalves. Ce programme est un logiciel libre, distribué
+sous licence [GNU GPL v3 ou ultérieure](LICENSE) (`GPL-3.0-or-later`). Il
+utilise PyQt6, lui-même sous GPL v3.

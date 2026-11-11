@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Point d'entree : `python main.py [chemin-du-depot]`."""
 import sys
 

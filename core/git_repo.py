@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Acces a un depot git via la CLI `git` (sous-processus, aucune dependance Python)."""
 from __future__ import annotations
 

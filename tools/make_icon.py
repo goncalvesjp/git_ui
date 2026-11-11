@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Genere assets/icon.png (1024 px) et, sur macOS, assets/icon.icns. Usage : python tools/make_icon.py"""
 import os
 import shutil
