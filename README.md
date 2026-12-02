@@ -51,8 +51,8 @@ Pour ouvrir un dépôt précis :
 | `make test` | lance les tests (Qt hors écran) |
 | `make run` | lance l'application |
 | `make macos` | construit `dist/macos/GitUI.app` |
-| `make linux` | construit `dist/linux/git-ui` via `container` (cross-build depuis macOS) |
-| `make linux-native` | construit sur une machine Linux |
+| `make linux-oci` | construit `dist/linux/git-ui` via `container` (cross-build depuis macOS) |
+| `make linux` | construit sur une machine Linux (natif) |
 | `make dist` | macOS + Linux, puis archives dans `dist/` |
 | `make clean` | supprime `build/`, `dist/` et les venv |
 
