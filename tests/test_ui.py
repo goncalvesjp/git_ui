@@ -153,3 +153,19 @@ def test_about_text_contains_version_and_license():
     text = about.about_text()
     assert about.get_version() != "inconnue" and about.get_version() in text
     assert "GPL" in text
+
+
+def test_missing_last_repo_is_forgotten_silently(tmp_path, monkeypatch):
+    from PyQt6.QtCore import QSettings
+    from PyQt6.QtWidgets import QMessageBox
+    import core.git_explorer as ge
+    s = ge.QSettings("GitUI", "GitUI")
+    s.setValue("last_repo", str(tmp_path / "supprime"))
+    s.sync()
+    monkeypatch.chdir(tmp_path)  # "." n'est pas un depot
+    boites = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: boites.append(a))
+    win = ge.GitExplorer()
+    assert win.repo is None and not boites
+    assert not ge.QSettings("GitUI", "GitUI").contains("last_repo")
+    win.close()

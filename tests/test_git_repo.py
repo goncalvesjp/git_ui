@@ -63,3 +63,8 @@ def test_file_diff(repo_dir):
 def test_not_a_repo(tmp_path):
     with pytest.raises(GitError):
         GitRepository.discover(str(tmp_path))
+
+
+def test_missing_directory_is_not_reported_as_missing_git(tmp_path):
+    with pytest.raises(GitError, match="Dossier introuvable"):
+        GitRepository.discover(str(tmp_path / "absent"))

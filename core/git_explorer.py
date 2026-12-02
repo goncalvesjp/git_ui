@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote
 
@@ -85,7 +86,13 @@ class GitExplorer(QMainWindow, Ui_MainWindow):
         self._theme_actions.get(theme_mode, self.action_theme_system).setChecked(True)
         apply_theme(theme_mode)
 
-        path = repo_path or self._settings.value("last_repo", ".", type=str)
+        path = repo_path
+        if path is None:
+            path = self._settings.value("last_repo", ".", type=str)
+            if not os.path.isdir(path):
+                # Dernier depot deplace ou supprime : l'oublier, sans boite d'erreur au demarrage.
+                self._settings.remove("last_repo")
+                path = "."
         if not self.open_repository(path) and repo_path is None:
             self.graph.empty_message = "Fichier ▸ Ouvrir un dépôt… (Ctrl+O)"
 

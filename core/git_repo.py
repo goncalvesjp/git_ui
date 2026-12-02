@@ -102,6 +102,10 @@ class GitRepository:
 
     @staticmethod
     def _run(cwd: Path, args: Sequence[str]) -> str:
+        # Un cwd inexistant leve aussi FileNotFoundError : le tester avant, sinon
+        # il serait pris pour l'absence du binaire git.
+        if not cwd.is_dir():
+            raise GitError(f"Dossier introuvable : {cwd}")
         try:
             proc = subprocess.run(
                 ["git", "-c", "core.quotepath=off", *args],
